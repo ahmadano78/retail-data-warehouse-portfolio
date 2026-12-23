@@ -1,0 +1,9 @@
+# Original warehouse project exports contain credentials. Never commit them.
+*.xml
+*.XML
+*.bak
+*.xlsx
+.env
+
+__pycache__/
+.venv/

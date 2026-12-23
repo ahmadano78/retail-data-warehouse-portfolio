@@ -1,0 +1,51 @@
+/*
+  FIFO inventory aging as an Analysis Services cube script (illustrative)
+
+  Age bands run from 10 (newest) to 80 (oldest).
+  Quantity Received is positive. Total Deducted is negative.
+  Allocated starts as a regular measure so that its cells can be assigned.
+
+  Bands are assigned from oldest to newest. Each one takes the smaller of
+  what it received and what is still to be deducted after the older bands.
+  Only the first three bands are shown; the rest repeat the same pattern.
+*/
+SCOPE([Measures].[Allocated]);
+
+    [Age Band].[Age Band].&[80] =
+        IIF(
+            -[Measures].[Total Deducted]
+                > ([Age Band].[Age Band].&[80], [Measures].[Quantity Received]),
+            -([Age Band].[Age Band].&[80], [Measures].[Quantity Received]),
+            [Measures].[Total Deducted]
+        );
+
+    [Age Band].[Age Band].&[70] =
+        IIF(
+            -[Measures].[Total Deducted]
+                + ([Age Band].[Age Band].&[80], [Measures].[Allocated])
+                > ([Age Band].[Age Band].&[70], [Measures].[Quantity Received]),
+            -([Age Band].[Age Band].&[70], [Measures].[Quantity Received]),
+            [Measures].[Total Deducted]
+                - ([Age Band].[Age Band].&[80], [Measures].[Allocated])
+        );
+
+    [Age Band].[Age Band].&[60] =
+        IIF(
+            -[Measures].[Total Deducted]
+                + SUM({[Age Band].[Age Band].&[70] : [Age Band].[Age Band].&[80]},
+                      [Measures].[Allocated])
+                > ([Age Band].[Age Band].&[60], [Measures].[Quantity Received]),
+            -([Age Band].[Age Band].&[60], [Measures].[Quantity Received]),
+            [Measures].[Total Deducted]
+                - SUM({[Age Band].[Age Band].&[70] : [Age Band].[Age Band].&[80]},
+                      [Measures].[Allocated])
+        );
+
+END SCOPE;
+
+/* Calculate at item level, then let the cube add the results up. */
+SCOPE([Measures].[Quantity On Hand]);
+    SCOPE(LEAVES([Item]));
+        THIS = [Measures].[Quantity Received] + [Measures].[Allocated];
+    END SCOPE;
+END SCOPE;

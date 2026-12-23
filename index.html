@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Retail data warehouse architecture</title>
+<meta name="claude:search" content="Architecture page for two retail data warehouses: a multi-country sales warehouse and a FIFO inventory aging warehouse. Shows metro-map style data flow diagrams from sources through staging and warehouse to OLAP cubes, then describes scope, load steps, business rules, data model, measures and operations. A data engineering portfolio case study.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;800&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0e1116);--ink:light-dark(#101114,#f1f3f6);--soft:light-dark(#4a4e57,#b4bac6);--line:light-dark(#d9dce2,#333a46);--field:light-dark(#f3f4f6,#181d25);--red:light-dark(#e6261f,#ff5a52);--blue:light-dark(#0a5cff,#5b93ff);--amber:#ffb400;--green:light-dark(#00a05a,#25c27c)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}html{scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Figtree,system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(32px,4.5vw,68px) max(5vw,16px)}.in{max-width:1240px;margin:auto}
+h1{font-size:clamp(32px,5vw,52px);line-height:1.05;font-weight:800;margin:0 0 14px;letter-spacing:-.02em}
+h2{font-size:clamp(28px,3.8vw,42px);line-height:1.08;font-weight:800;margin:0 0 14px;letter-spacing:-.015em}
+h3{font-size:23px;line-height:1.2;font-weight:800;margin:44px 0 14px}h4{font-size:17px;margin:0 0 4px;font-weight:800}
+p{margin:0 0 12px;max-width:68ch}.soft{color:var(--soft)}
+.scroll{overflow-x:auto}figure{margin:0}figcaption{color:var(--soft);font-size:15px;margin-top:10px;max-width:75ch}
+svg{display:block;width:100%;min-width:900px;height:auto;font-family:Figtree,system-ui,sans-serif}
+table{width:100%;border-collapse:collapse;font-size:15px}th{text-align:start;font-weight:800;border-bottom:3px solid var(--ink);padding:8px 14px 8px 0}td{border-bottom:1px solid var(--line);padding:10px 14px 10px 0;vertical-align:top}td:first-child{font-weight:600}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,430px),1fr));gap:12px 48px}
+a{color:inherit}a:focus-visible,.scroll:focus-visible{outline:3px solid var(--blue);outline-offset:3px}
+@media(max-width:600px){.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;font-weight:400;color:var(--soft)}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style><script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])'))c.dataset.l=c.closest('table').rows[0].cells[c.cellIndex]?.textContent||''}).observe(document,{childList:true,subtree:true})</script></head><body>
+
+<style>
+nav{background:#101114;color:#fff;position:relative;z-index:2}nav .scroll{display:flex;gap:26px;max-width:1240px;margin:auto;padding:0 max(5vw,16px);white-space:nowrap}nav a{flex:none;padding:11px 0;min-height:44px;text-decoration:none;font-weight:600;font-size:15px}nav a:hover{text-decoration:underline}
+@media(min-width:900px){nav{position:sticky;top:0}}
+.hero{padding-bottom:28px}.hero p{font-size:18px}
+</style>
+<nav aria-label="Sections"><div class="scroll"><a href="#sales">Sales warehouse</a><a href="#sales-flow">Load steps</a><a href="#sales-rules">Business rules</a><a href="#sales-model">Data model</a><a href="#sales-run">Operations</a><a href="#aging">Inventory aging</a><a href="#fifo">FIFO method</a><a href="#aging-model">Aging model</a><a href="#aging-run">Aging operations</a></div></nav>
+
+<header class="band hero"><div class="in">
+<h1>Two warehouses turn ERP, till and visitor data into one view of retail</h1>
+<p>Built for an international retail group in three countries. One reports sales, customers and baskets. The other shows how old the stock is and what it is worth.</p>
+<figure><div class="scroll" tabindex="0" role="region" aria-label="Sales warehouse architecture diagram">
+<svg viewBox="0 0 1250 500" role="img" aria-label="Sales warehouse: ERP, visitor and Excel sources enter staging, become country sales lines, then feed three groups of cubes">
+<g fill="currentColor" font-size="17" font-weight="800"><text x="30" y="28">Sources</text><text x="300" y="28">Staging</text><text x="490" y="28">Data warehouse</text><text x="985" y="28">Analysis Services</text></g>
+<g stroke="currentColor" stroke-opacity=".22" stroke-dasharray="3 6"><path d="M270 12V480M465 12V480M955 12V480"/></g>
+<g fill="none" stroke-width="11" stroke-linejoin="round" stroke-linecap="round">
+<path d="M50 110H270L330 170H560L620 110H1010" stroke="var(--red)"/>
+<path d="M560 184H730L770 224H1010" stroke="var(--red)"/>
+<path d="M880 226H912L985 332H1010" stroke="var(--red)"/><path d="M560 198H610L700 344H1010" stroke="var(--amber)"/>
+<path d="M330 240H810L880 240H1010" stroke="var(--blue)"/><path d="M50 240H330" stroke="var(--blue)"/>
+<path d="M50 370H270L330 310" stroke="var(--green)"/><path d="M330 310H560L680 430H880L960 360H1010" stroke="var(--green)"/>
+</g>
+<g fill="var(--bg)" stroke="currentColor" stroke-width="5">
+<circle cx="50" cy="110" r="12"/><circle cx="50" cy="240" r="12"/><circle cx="50" cy="370" r="12"/>
+<rect x="316" y="156" width="28" height="168" rx="14"/><rect x="546" y="156" width="28" height="56" rx="14"/>
+<circle cx="770" cy="224" r="12"/><rect x="866" y="210" width="28" height="44" rx="14"/><circle cx="760" cy="344" r="12"/><circle cx="760" cy="430" r="12"/>
+<circle cx="1010" cy="110" r="12"/><rect x="996" y="210" width="28" height="44" rx="14"/><rect x="996" y="326" width="28" height="48" rx="14"/></g>
+<g fill="currentColor" font-size="16" font-weight="800">
+<text x="36" y="80">ERP and point of sale</text><text x="36" y="210">Visitors</text><text x="36" y="340">Excel files</text>
+<text x="336" y="352">96 source tables</text><text x="480" y="138">Sales lines</text><text x="772" y="200">Country totals</text><text x="815" y="280">Shared tables</text><text x="700" y="312">Basket and price analysis</text><text x="700" y="466">Daily budget</text>
+<text x="1034" y="106">Country sales</text><text x="1034" y="228">Daily sales report</text><text x="1034" y="346">Retail performance</text></g>
+<g fill="var(--soft)" font-size="14"><text x="36" y="142">8 ERP connections</text><text x="36" y="272">Store counters, web traffic</text><text x="36" y="402">Budgets and price lists</text><text x="336" y="373">Copied, then loaded</text><text x="1034" y="126">3 cubes, one per country</text><text x="1034" y="248">1 cube, all countries</text><text x="1034" y="366">1 cube, budget and last year</text></g>
+</svg></div><figcaption>The sales warehouse. Red is sales, blue is visitors, amber is basket and price analysis, and green is Excel data, mainly budgets. Every source passes through staging first.</figcaption></figure>
+</div></header>
+
+<style>
+.stats{background:#0a5cff;color:#fff;padding-block:26px}.stats dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(125px,1fr));gap:20px;margin:0}.stats dd{margin:0;font-size:36px;line-height:1.1;font-weight:800}.stats dt{font-size:15px}.stats dl div{display:flex;flex-direction:column-reverse;justify-content:flex-end}
+</style>
+<section class="band stats" aria-label="Sales warehouse scope"><div class="in"><dl>
+<div><dt>source connections</dt><dd>7</dd></div><div><dt>source tables</dt><dd>96</dd></div><div><dt>warehouse tables</dt><dd>103</dd></div><div><dt>aggregate tables</dt><dd>9</dd></div><div><dt>warehouse views</dt><dd>48</dd></div><div><dt>OLAP cubes</dt><dd>5</dd></div><div><dt>cube dimensions</dt><dd>83</dd></div><div><dt>measures</dt><dd>85</dd></div></dl></div></section>
+
+<style>
+.steps{list-style:none;margin:0;padding:0;border-left:11px solid var(--red)}.steps li{position:relative;padding:0 0 24px 32px}.steps li:last-child{padding-bottom:0}.steps li::before{content:"";position:absolute;left:-17px;top:2px;width:23px;height:23px;border-radius:50%;background:var(--bg);border:5px solid var(--ink)}.steps p{margin:0}
+</style>
+<section class="band" id="sales"><div class="in"><h2>Multi-country retail sales warehouse</h2>
+<div class="two"><div><p>Each country ran its own ERP databases, with separate companies for the main store, the food business and smaller-format stores. Visitor counts, budgets and price lists sat outside the ERP, some of them in Excel.</p></div><div><p>Comparing countries meant reconciling different systems, currencies and store setups. The warehouse gives all three the same definitions of sales, customer, channel and fiscal period.</p></div></div>
+<h3>Technology</h3><p>Microsoft Dynamics NAV, Dynamics 365 Business Central and LS Retail as sources. TimeXtender / Jet Data Manager for warehouse automation. SQL Server for staging and storage. Analysis Services (multidimensional) for cubes. T-SQL and MDX for logic.</p>
+<h3 id="sales-flow">How data moves</h3>
+<ol class="steps">
+<li><h4>Extract</h4><p>ERP, visitor and file data is copied to staging. Sales and stock-planning tables load incrementally by date. Smaller tables are reloaded in full.</p></li>
+<li><h4>Build sales lines</h4><p>Each country has its own transaction-line table with the same business columns: sales type, channel, product hierarchy, customer key, volume and cost.</p></li>
+<li><h4>Aggregate</h4><p>Sales and customer counts are summarised per country.</p></li>
+<li><h4>Unify</h4><p>Country totals are inserted into shared tables with a country column. These feed the cross-country cubes.</p></li>
+<li><h4>Analyse</h4><p>Views build basket, food, pop-up, fulfilment, payment and price analyses, which are saved as tables for reporting.</p></li>
+<li><h4>Process cubes</h4><p>The cubes are refreshed from the finished tables.</p></li></ol>
+</div></section>
+
+<style>.rules{background:var(--field)}.rules .two{gap:30px 56px}.rules .two div{border-top:3px solid var(--ink);padding-top:12px}</style>
+<section class="band rules" id="sales-rules"><div class="in"><h2>Business rules make the three countries comparable</h2><div class="two">
+<div><h4>Customer count</h4><p>A customer is one receipt. Transaction numbers repeat across tills, so the key must combine store, till and transaction number. Basket keys also include the date. The basket and unique-customer views exclude returns.</p></div>
+<div><h4>Sales type and channel</h4><p>Item posting groups map to general merchandise, food, services or non-stock. Till numbers map to channels such as store, e-commerce and pop-up.</p></div>
+<div><h4>Basket segments</h4><p>Lines are rolled up to the receipt and placed in a value band. Bands differ by country because currencies and price levels differ. One flagged row per receipt prevents double counting.</p></div>
+<div><h4>Conversion rate</h4><p>Customers divided by visitors. The daily sales report uses store and web visitors together. The retail performance cube uses store visitors only.</p></div>
+<div><h4>Last year</h4><p>Day-level comparisons go back 364 days (52 full weeks), so each weekday is compared with the same weekday. Month and year use the same period in the previous fiscal year, which starts in September.</p></div>
+<div><h4>Price and margin</h4><p>Actual sales are compared with each item's yearly list price and cost. The gap shows the effect of price changes and promotions. List prices are converted to net of tax using each country's rate.</p></div>
+<div><h4>Prepaid orders</h4><p>Some orders are paid at one store and fulfilled by another company in the group. The payment analysis replaces the deposit line with the real order's value, quantity, volume and cost, linked by document number.</p></div>
+<div><h4>Pop-up stores</h4><p>Pop-ups trade under a parent store's number. Their receipts are identified by till and linked order, given their own channel, and removed from the parent so sales count once.</p></div>
+<div><h4>Fulfilment</h4><p>Service items show how an order was fulfilled: home delivery, click and collect, parcel or cash and carry. Assembly is tracked separately.</p></div>
+</div></div></section>
+
+<section class="band" id="sales-model"><div class="in"><h2>Sales lines sit at the centre of the model</h2>
+<p>Names are generic equivalents of the production objects. Only the main tables are listed.</p>
+<h3>Facts</h3><table class="stack"><thead><tr><th>Table</th><th>One row per</th><th>Main measures</th></tr></thead><tbody>
+<tr><td>Sales lines</td><td>Receipt line; one physical table per country</td><td>Net amount, cost, discount, tax, quantity, volume</td></tr>
+<tr><td>Sales totals</td><td>Date, country, company, store, channel, sales type, posting group and product hierarchy</td><td>Net amount, cost, quantity, volume</td></tr>
+<tr><td>Customer totals</td><td>Date, country, till, channel and sales type</td><td>Distinct receipts</td></tr>
+<tr><td>Store visitors</td><td>Date, country and channel</td><td>Store visitors</td></tr>
+<tr><td>Web visitors</td><td>Date and country</td><td>Web visitors</td></tr>
+<tr><td>Budget</td><td>Date, country and channel</td><td>Goods, food and services sales; customers; visitors; quantity; volume</td></tr>
+<tr><td>Basket segments</td><td>Receipt and business area</td><td>Net sales; basket value, quantity, volume and cost</td></tr>
+<tr><td>Item sales</td><td>Date, country, channel, sales type, business type and item</td><td>Net sales, cost, sales at list price, cost at yearly cost, price difference</td></tr>
+<tr><td>Payments</td><td>Receipt and payment method</td><td>Net amount, payment amount, quantity, volume, cost</td></tr>
+<tr><td>Order intake</td><td>Web order</td><td>Order amount, quantity, assembly</td></tr>
+<tr><td>Stock planning</td><td>Item, store and planning period</td><td>Expected, average weekly and actual sales</td></tr>
+<tr><td>Buy-back</td><td>Receipt line linked to a buy-back voucher</td><td>Net amount, quantity, cost, voucher amount</td></tr></tbody></table>
+<p style="margin-top:16px"><b>Adding up customers:</b> counts are held by sales type. A receipt with both general merchandise and food appears under each, so read counts within a sales type and don't add them across types.</p>
+<div class="two"><div><h3>Dimensions</h3><table class="stack"><thead><tr><th>Dimension</th><th>Contents</th></tr></thead><tbody>
+<tr><td>Date</td><td>Calendar and fiscal day, week, month, quarter and year</td></tr><tr><td>Item</td><td>Business area, range area, product area, item, style, price and quality level, family</td></tr><tr><td>Channel</td><td>Store, e-commerce, pop-up</td></tr><tr><td>Sales type</td><td>General merchandise, food, services, non-stock</td></tr><tr><td>Business type</td><td>Retail, business to business</td></tr><tr><td>Company, store</td><td>Legal entity and store</td></tr><tr><td>Basket segment</td><td>Ordered value bands, by country</td></tr><tr><td>Department</td><td>Area of the store</td></tr></tbody></table></div>
+<div><h3>Key measures</h3><table class="stack"><thead><tr><th>Measure</th><th>Definition</th></tr></thead><tbody>
+<tr><td>Gross profit</td><td>Sales + cost; cost is stored as a negative</td></tr><tr><td>Gross margin</td><td>Gross profit / sales</td></tr><tr><td>Average ticket</td><td>Revenue / customers</td></tr><tr><td>Volume</td><td>Quantity × unit volume</td></tr><tr><td>Sales budget</td><td>Goods + food + services budget</td></tr><tr><td>Price difference</td><td>(Quantity × yearly list price) − net sales</td></tr></tbody></table></div></div>
+<h3>Cubes</h3><table class="stack"><thead><tr><th>Cube</th><th>Purpose</th><th>Main measures</th></tr></thead><tbody>
+<tr><td>Country sales (3)</td><td>Item-level sales analysis</td><td>Sales, cost, gross profit, gross margin, quantity, volume, customers</td></tr><tr><td>Daily sales report</td><td>Daily view across countries</td><td>Revenue, customers, average ticket, visitors, conversion rate</td></tr><tr><td>Retail performance</td><td>Performance against budget and last year</td><td>Sales, budget, last year, conversion, basket segments</td></tr></tbody></table>
+</div></section>
+
+<style>.ops ul{margin:0;padding-left:20px}.ops li{margin-bottom:9px}.ops h3{margin-top:18px}.big{font-size:44px;line-height:1.05;font-weight:800;color:var(--red);margin:0}</style>
+<section class="band rules ops" id="sales-run"><div class="in"><h2>The main load runs every morning</h2><div class="two">
+<div><p class="big">57 minutes</p><p>Median main load, across 688 logged runs.</p><ul><li>Failed steps retry up to 2 times, with a 10-minute wait.</li><li>Visitors and the daily sales report refresh several times each morning. The median refresh took 37 seconds.</li><li>Email notification is set up for the load.</li></ul></div>
+<div><h4>What I would change today</h4><ul><li><b>One sales table with a country key.</b> Separate country tables mean each logic change is made three times.</li><li><b>Mappings in reference tables.</b> Channel, band and service-item rules belong in data the business can maintain.</li><li><b>Dates from the fiscal calendar.</b> Rolling periods remove yearly filter updates.</li><li><b>Lakehouse and tabular model.</b> Microsoft Fabric with a Power BI semantic model would replace staging, cubes and per-country measures.</li><li><b>Automated tests.</b> Check row counts, duplicate keys and ERP sales reconciliation with every load.</li></ul></div></div></div></section>
+
+<section class="band" id="aging"><div class="in"><h2>FIFO inventory aging warehouse</h2>
+<div class="two"><p>The ERP records every stock movement and the current balance. It does not directly show which receipts the remaining stock came from, so slow-moving stock is hard to see and provisions are hard to support.</p><p>This warehouse matches stock going out against the oldest stock coming in. What remains in each age band is the aged stock on hand.</p></div>
+<figure><div class="scroll" tabindex="0" role="region" aria-label="Inventory aging architecture diagram"><svg viewBox="0 0 1200 370" role="img" aria-label="Inventory aging: ERP data enters staging, builds one fact and four dimensions, and feeds the aging cube">
+<g fill="currentColor" font-size="17" font-weight="800"><text x="30" y="28">Sources</text><text x="310" y="28">Staging</text><text x="610" y="28">Data warehouse</text><text x="980" y="28">Analysis Services</text></g>
+<path d="M280 12V360M580 12V360M950 12V360" stroke="currentColor" stroke-opacity=".22" stroke-dasharray="3 6"/>
+<g fill="none" stroke-width="11" stroke-linejoin="round" stroke-linecap="round"><path d="M70 160H230L290 90H910L980 160H1010" stroke="var(--red)"/><path d="M70 174H1010" stroke="var(--blue)"/><path d="M70 188H230L290 250H910L980 188H1010" stroke="var(--green)"/><path d="M650 325H900L1010 215V188" stroke="var(--amber)"/></g>
+<g fill="var(--bg)" stroke="currentColor" stroke-width="5"><rect x="56" y="146" width="28" height="56" rx="14"/><circle cx="350" cy="90" r="12"/><circle cx="350" cy="174" r="12"/><circle cx="350" cy="250" r="12"/><circle cx="650" cy="90" r="12"/><circle cx="650" cy="174" r="12"/><circle cx="650" cy="250" r="12"/><circle cx="650" cy="325" r="12"/><rect x="996" y="146" width="28" height="58" rx="14"/></g>
+<g fill="currentColor" font-size="16" font-weight="800"><text x="30" y="126">Business Central and NAV</text><text x="320" y="66">Value entries</text><text x="320" y="150">Items and hierarchy</text><text x="320" y="284">Companies</text><text x="620" y="66">Inventory transactions</text><text x="620" y="150">Item</text><text x="620" y="226">Company</text><text x="620" y="301">Date and age band</text><text x="1036" y="170">Aging cube</text></g>
+<g fill="var(--soft)" font-size="14"><text x="30" y="230">Current and previous ERP</text><text x="1036" y="191">FIFO script</text></g>
+</svg></div><figcaption>Value entries load incrementally. The FIFO allocation happens in the cube, where each age band depends on what older bands have used.</figcaption></figure>
+</div></section>
+<section class="band stats" aria-label="Inventory aging scope"><div class="in"><dl><div><dt>ERP sources</dt><dd>2</dd></div><div><dt>ERP connections</dt><dd>5</dd></div><div><dt>source tables</dt><dd>19</dd></div><div><dt>warehouse tables</dt><dd>5</dd></div><div><dt>cube</dt><dd>1</dd></div><div><dt>dimensions</dt><dd>6</dd></div><div><dt>measures, 2 visible</dt><dd>10</dd></div></dl></div></section>
+
+<style>.row{display:grid;grid-template-columns:120px minmax(0,1fr);gap:14px;align-items:center;margin-bottom:12px}.track{display:flex;height:54px}.track i{font-style:normal;font-weight:800;padding:0 10px;display:flex;align-items:center;white-space:nowrap;font-size:15px}.out{background:var(--line);color:var(--ink)}.left{background:#e6261f;color:#fff}
+@media(max-width:600px){.row{grid-template-columns:1fr;gap:4px}.track i{font-size:13px;padding:0 6px}}</style>
+<section class="band" id="fifo"><div class="in"><h2>Sold stock is taken from the oldest receipts first</h2><p>Example: an item received 100 units and sold 60. Of the 40 left, 15 are more than a year old.</p>
+<div style="margin:24px 0 36px"><div class="row"><b>Over 24 months</b><div class="track"><i class="out" style="width:100%">40 received, all 40 sold</i></div></div><div class="row"><b>12–15 months</b><div class="track" style="width:87.5%"><i class="out" style="width:57.14%">20 sold</i><i class="left" style="width:42.86%">15 left</i></div></div><div class="row"><b>Under 6 months</b><div class="track" style="width:62.5%"><i class="left" style="width:100%">25 left</i></div></div></div>
+<ol class="steps"><li><h4>Classify</h4><p>Value entries are marked as an addition or a deduction from their ERP entry type.</p></li><li><h4>Age</h4><p>Days from posting date to the reporting date, divided by 30 to give months.</p></li><li><h4>Assign a band</h4><p>Eight bands: under 6 months, three-month steps up to 24 months, then over 24 months.</p></li><li><h4>Allocate</h4><p>The cube totals an item's deductions, uses them against the oldest band, and carries the balance to the next band until nothing is left.</p></li><li><h4>Value</h4><p>Remaining quantity × average unit cost (cost posted to the general ledger / invoiced quantity).</p></li></ol>
+<p style="margin-top:26px">Results are calculated at item level before they are added up. This stops surplus deductions on one item from reducing the stock of another.</p></div></section>
+
+<section class="band rules" id="aging-model"><div class="in"><h2>One fact table holds every value entry</h2><table class="stack"><thead><tr><th>Table</th><th>Contents</th></tr></thead><tbody>
+<tr><td>Inventory transactions</td><td>Entry number, company, retail unit, item, posting date, aging date, addition or deduction, age in days, age band, invoiced quantity, cost posted to the general ledger</td></tr><tr><td>Item</td><td>Item number, description, business area, range area, product area, posting group</td></tr><tr><td>Company</td><td>Legal entity</td></tr><tr><td>Date</td><td>Calendar and fiscal hierarchies, including tertials (four-month periods); the fiscal year starts in September</td></tr><tr><td>Age band</td><td>Band number and name</td></tr></tbody></table><p style="margin-top:16px">The cube also uses addition/deduction and retail unit as dimensions. The visible measures are aged quantity and aged value.</p></div></section>
+
+<section class="band ops" id="aging-run"><div class="in"><h2>The aging load usually finishes in seconds</h2><div class="two"><div><p class="big">19 seconds</p><p>Median run, across 1,395 logged runs. 95% finished in about 5 minutes or less.</p><ul><li>The load is scheduled once a day.</li><li>Value entries load incrementally using the ERP row version, so each run reads only new or changed rows.</li></ul><h3>Limits</h3><ul><li>Age follows posting date. A transfer or adjustment into stock counts as new stock.</li><li>Valuation uses average cost, not the cost of each receipt layer.</li><li>If deductions exceed additions, the excess is not shown as negative aged stock and should be checked separately.</li></ul></div>
+<div><h4>What I would change today</h4><ul><li><b>Calculate the allocation in SQL.</b> A set-based query is easier to test than an MDX script, and its results can be stored.</li><li><b>Save month-end snapshots.</b> Aging uses the current date, so past positions cannot be reproduced without them.</li><li><b>Keep band limits in the age band table.</b> Changing a band would need no code change.</li><li><b>Serve it from Power BI.</b> One small semantic model could replace the cube.</li></ul></div></div>
+<p class="soft" style="margin-top:40px;font-size:15px">The client is not named and object names are generic. This page contains no client data, credentials, server names, store codes or price bands.</p></div></section>
+</body></html>
