@@ -1,0 +1,3 @@
+# Show the project by its main language on GitHub
+*.sql linguist-language=TSQL linguist-detectable
+index.html linguist-documentation
