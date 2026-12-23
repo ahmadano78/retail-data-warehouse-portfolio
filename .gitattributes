@@ -1,3 +1,5 @@
-# Show the project by its main language on GitHub
+# Show the project by its main languages on GitHub
 *.sql linguist-language=TSQL linguist-detectable
+*.mdx -linguist-detectable
+demo/*.py -linguist-documentation
 index.html linguist-documentation
